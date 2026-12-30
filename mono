@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# Compila o orquestrador (rápido após a 1ª vez) e repassa os argumentos.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# target próprio: não disputa a trava do Cargo com as tarefas.
+cargo build -q --locked --manifest-path "$root/Cargo.toml" -p mono --target-dir "$root/.mono/target"
+cd "$root"
+exec "$root/.mono/target/debug/mono" "$@"

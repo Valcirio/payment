@@ -1,0 +1,1 @@
+{ "name": "server", "private": true, "scripts": { "dev": "cargo run -p server", "dev:ready": "curl -sf --retry 120 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/health", "build": "cargo build -p server --release", "test": "cargo test -p server", "lint": "cargo clippy -p server" } }

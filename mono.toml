@@ -1,0 +1,66 @@
+# Caminhos de `inputs`, `outputs` e `watch` são relativos à raiz.
+
+[env]
+RUST_LOG = "info"
+SERVER_ADDR = "127.0.0.1:3000"
+DATABASE_URL = "postgres://dev:dev@127.0.0.1:5432/pagamentos"
+REDIS_URL = "redis://127.0.0.1:6379"
+AMQP_URL = "amqp://dev:dev@127.0.0.1:5672"
+CARGO_TERM_COLOR = "always"
+FORCE_COLOR = "1"
+
+[pipelines]
+ci = ["lint", "test", "build"]
+
+# ---------- Serviços externos ----------
+[projects.infra]
+path = "infra"
+
+[projects.infra.tasks]
+up = { cmd = ["podman", "compose", "up", "-d", "--wait"] }
+down = { cmd = ["podman", "compose", "down"] }
+
+# ---------- API em Rust ----------
+[projects.server]
+path = "server"
+inputs = ["server/**", "Cargo.toml", "Cargo.lock"]
+
+[projects.server.tasks]
+lint = { cmd = ["cargo", "clippy", "-p", "server", "--all-targets", "--locked", "--", "-D", "warnings"], cache = true }
+test = { cmd = ["cargo", "test", "-p", "server", "--locked"], cache = true }
+build = { cmd = ["cargo", "build", "-p", "server", "--release", "--locked"], cache = true, outputs = ["target/release/server"] }
+# openapi = { cmd = ["cargo", "run", "-q", "-p", "server", "--locked", "--", "openapi", "../../packages/contracts/openapi.json"], cache = true, outputs = ["packages/contracts/openapi.json"] }
+
+[projects.server.tasks.dev]
+cmd = ["cargo", "run", "-p", "server"]
+depends_on = ["infra:up"]
+persistent = true
+watch = ["server/src"]
+ready = "http://127.0.0.1:3000/health"
+
+# ---------- Interface em React ----------
+[projects.client]
+path = "client"
+inputs = ["client/**", "bun-lock.yaml"] # TODO: Colocar [..., "packages/contracts/openapi.json", ...]
+
+[projects.client.tasks]
+install = { cmd = ["bun", "install", "--frozen-lockfile"], inputs = ["client/package.json", "bun-lock.yaml"], cache = true, outputs = ["client/node_modules"] }
+types = { cmd = ["bun", "run", "types"], depends_on = ["install", "server:openapi"], inputs = ["packages/contracts/openapi.json", "bun-lock.yaml"], cache = true, outputs = ["client/src/api/schema.d.ts"] }
+lint = { cmd = ["bun", "run", "lint"], depends_on = ["types"], cache = true }
+test = { cmd = ["bun", "run", "test"], depends_on = ["types"], cache = true }
+build = { cmd = ["bun", "run", "build"], depends_on = ["types"], cache = true, outputs = ["client/dist"] }
+
+[projects.client.tasks.dev]
+cmd = ["bun", "run", "dev"]
+depends_on = ["types", "server:dev"]
+persistent = true
+ready = "http://127.0.0.1:5173/"
+
+# ---------- O próprio orquestrador ----------
+[projects.mono]
+path = "tools/mono"
+inputs = ["tools/mono/**", "Cargo.toml", "Cargo.lock"]
+
+[projects.mono.tasks]
+lint = { cmd = ["cargo", "clippy", "-p", "mono", "--all-targets", "--locked", "--", "-D", "warnings"], cache = true }
+test = { cmd = ["cargo", "test", "-p", "mono", "--locked"], cache = true }
